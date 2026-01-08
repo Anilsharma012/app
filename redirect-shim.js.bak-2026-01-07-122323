@@ -1,0 +1,62 @@
+(function () {
+  var TARGET = "/subscription";
+
+  function go(reason) {
+    try { console.log("[redirect-shim] redirect ->", TARGET, "reason:", reason, "from:", location.href); } catch(e){}
+    if (location.pathname !== TARGET) location.replace(TARGET);
+  }
+
+  function textHasNoData() {
+    try {
+      var txt = ((document.body && (document.body.innerText || document.body.textContent)) || "").toLowerCase();
+      return txt.includes("no data found") || txt.includes("we're sorry what you were looking for");
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function inSubscriptionFlow() {
+    var p = (location.pathname || "/").toLowerCase();
+    var h = (location.hash || "").toLowerCase();
+
+    if (p.includes("subscription") || p.includes("plan")) return true;
+    if (h.includes("subscription") || h.includes("plan")) return true;
+
+    try {
+      var t = (document.title || "").toLowerCase();
+      if (t.includes("subscription") || t.includes("plan")) return true;
+    } catch(e){}
+
+    return false;
+  }
+
+  function check() {
+    // if the screen shows No Data Found and it's about subscription/plan -> force redirect
+    if (textHasNoData() && inSubscriptionFlow()) {
+      go("no-data-found-screen");
+      return;
+    }
+
+    // if URL itself is subscription-ish but not /subscription -> redirect
+    if (inSubscriptionFlow() && location.pathname !== TARGET) {
+      go("subscription-context-url");
+      return;
+    }
+  }
+
+  // Initial + hooks for SPA changes
+  check();
+  window.addEventListener("hashchange", check, true);
+  window.addEventListener("popstate", function(){ setTimeout(check, 0); }, true);
+
+  // Mutation observer because Flutter updates DOM after route change
+  try {
+    var mo = new MutationObserver(function(){ check(); });
+    mo.observe(document.documentElement, { childList: true, subtree: true });
+  } catch (e) {}
+
+  // Safety interval
+  setInterval(check, 500);
+
+  try { console.log("[redirect-shim] loaded OK", location.href); } catch(e){}
+})();

@@ -1,0 +1,28 @@
+(function () {
+  function onReady(fn){ 
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", fn);
+    else fn();
+  }
+
+  onReady(function () {
+    try {
+      // ✅ Your old logic may exist here — but ALWAYS null-check elements
+      // Example pattern:
+      // const el = document.querySelector('#someId');
+      // if (el) el.addEventListener('click', ...);
+
+      // If you had multiple selectors, do like this:
+      function safeOn(sel, evt, handler){
+        var el = document.querySelector(sel);
+        if (el) el.addEventListener(evt, handler);
+      }
+
+      // ---- Add your actual listeners safely (example) ----
+      // safeOn('#resetBtn', 'click', function(){ ... });
+      // safeOn('#showPackagesBtn', 'click', function(){ ... });
+
+    } catch (e) {
+      console.log("[redirect-shim] safe error:", e && (e.stack || e));
+    }
+  });
+})();

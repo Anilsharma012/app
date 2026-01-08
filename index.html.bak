@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base href="/">
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="description" content="Dalone - Buy & Sell Products Faster.">
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="Dalone">
+
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+  <link rel="icon" type="image/png" href="favicon.png" />
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="styles.css">
+
+  <title>POSTTRR</title>
+
+  <!-- Lottie Player -->
+  <script src="https://unpkg.com/@dotlottie/player-component@2.7.12/dist/dotlottie-player.mjs" type="module"></script>
+</head>
+<body>
+  <!-- Loader div -->
+  <div id="loader" style="
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #fff;
+    z-index: 9999;">
+    <dotlottie-player src="https://lottie.host/00c8b685-8b66-43cb-a08c-f46a3ca3a9a8/RtDHfI7CHH.lottie"
+      background="transparent" speed="1" style="width: 250px; height: 250px;" loop autoplay>
+    </dotlottie-player>
+  </div>
+
+  <!-- Loader removal after window load -->
+  <script>
+    window.addEventListener('load', function () {
+      const loader = document.getElementById('loader');
+      if (loader) {
+        loader.remove();
+      }
+    });
+  </script>
+
+  <!-- Flutter -->
+  <script src="flutter.js" defer></script>
+  <script src="flutter_bootstrap.js" async></script>
+
+  <!-- ===== Subscription hook: intercept the "Subscription" tile and open /subscription ===== -->
+ <!-- === Force redirect for any in-app "subscription" route + click hook === -->
+<script>
+(function () {
+  // 1) Route guard: if Flutter navigates to any route containing "subscription"
+  //    (e.g. /subscription-plan, /profile/subscription, etc), push to our page.
+  function routeGuard() {
+    try {
+      var p = location.pathname;
+      if (p !== "/subscription" && /subscription/i.test(p)) {
+        // Avoid loop on our own page
+        location.replace("/subscription");
+        return true;
+      }
+    } catch(e) {}
+    return false;
+  }
+
+  // run at boot
+  if (!routeGuard()) {
+    // 2) Click hook: intercept any visible "Subscription" tile/button/link
+    var TARGET_TEXTS = ["Subscription","SUBSCRIPTION","subscription","Subscription Plan","SUBSCRIPTION PLAN"];
+    function isSubNode(el){
+      if (!el) return false;
+      var t = (el.textContent || "").trim();
+      return TARGET_TEXTS.indexOf(t) !== -1;
+    }
+    function hook(){
+      // If route changed to a subscription-like path later, redirect then
+      if (routeGuard()) return;
+
+      var nodes = document.querySelectorAll("div,span,a,button,li");
+      nodes.forEach(function(el){
+        if (isSubNode(el)) {
+          var btn = el.closest("a,button,li,div") || el;
+          if (btn.__sub_hooked) return;
+          btn.__sub_hooked = true;
+          btn.addEventListener("click", function(ev){
+            try { ev.preventDefault(); ev.stopPropagation(); } catch(e){}
+            window.location.href = "/subscription";
+          }, true); // capture succeeds even if Flutter adds its own listener
+        }
+      });
+    }
+    // run now + observe DOM mutations (Flutter rebuilds a lot)
+    hook();
+    var obs = new MutationObserver(hook);
+    obs.observe(document.documentElement, {childList:true, subtree:true});
+
+    // also re-run after SPA route changes
+    var _ps = history.pushState;
+    history.pushState = function(){ _ps.apply(this, arguments); setTimeout(function(){ hook(); routeGuard(); }, 30); };
+    window.addEventListener("popstate", function(){ setTimeout(function(){ hook(); routeGuard(); }, 30); });
+  }
+})();
+</script>
+<!-- === /Force redirect + hook === -->
+
+  <!-- ===== /Subscription hook ===== -->
+  <script src="/kill-sw.js"></script>
+  <script src="/subhook.js"></script>
+</body>
+</html>

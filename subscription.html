@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Subscription — Posttrr</title>
+  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+  <style>
+    :root { font-family: system-ui, -apple-system, Segoe UI, Roboto, Inter, Arial; }
+    body { margin: 0; background: #0b0d11; color: #e6e6e6; }
+    .wrap { max-width: 900px; margin: 24px auto; padding: 16px; }
+    h1 { font-size: 20px; margin: 0 0 12px; }
+    .card { background: #12151b; border: 1px solid #1e2330; border-radius: 12px; padding: 16px; margin-bottom: 18px; }
+    label { display:block; font-size: 13px; color:#a8b3cf; margin-bottom: 6px; }
+    select, input[type="text"] {
+      width: 100%; background: #0f1218; border: 1px solid #252a38;
+      color: #e6e6e6; border-radius: 10px; padding: 10px 12px; outline: none;
+    }
+    .row { display: grid; grid-template-columns: 1fr; gap: 12px; }
+    @media (min-width: 720px) { .row { grid-template-columns: 1fr 1fr 1fr; } }
+    button { background: #e11d48; border: 0; color: white; padding: 10px 14px; border-radius: 10px; cursor: pointer; }
+    button[disabled] { opacity: .6; cursor: not-allowed; }
+    .btn-outline { background: transparent; border: 1px solid #30384a; color: #e6e6e6; }
+    .pkg { display:flex; align-items:center; justify-content: space-between; gap: 12px; padding: 12px; border: 1px solid #232938; border-radius: 10px; margin-bottom: 10px; }
+    .pkg .meta { display:flex; flex-direction: column; gap: 4px; }
+    .muted { color:#9aa6bf; font-size: 12px; }
+    .section-title { font-weight: 600; margin: 18px 0 8px; }
+    .inline { display:inline-flex; gap: 8px; align-items:center; }
+    .badge { font-size: 12px; padding: 2px 8px; border: 1px solid #2f3749; border-radius: 999px; color:#a8b3cf; }
+    .note { font-size: 12px; color:#8aa0c9; }
+    .err { color:#ff627d; font-size: 13px; }
+    .ok { color:#4ade80; font-size: 13px; }
+    .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: 20px; background:#1a1f2b; color:#e6e6e6; border:1px solid #2c3446; padding:10px 14px; border-radius:10px; z-index:9999; display:none; }
+    .loader { display:none; position: fixed; inset: 0; background: rgba(11,13,17,.6); z-index: 9998; align-items:center; justify-content:center; }
+    .spinner { width: 44px; height:44px; border:3px solid #2f3749; border-top-color:#e11d48; border-radius:50%; animation: spin 1s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg);} }
+    .topbar { display:flex; align-items:center; gap:12px; margin-bottom:10px;}
+    .back { background:#0f1218; border:1px solid #252a38; color:#e6e6e6; padding:8px 10px; border-radius:10px; text-decoration:none; }
+  
+  #authStatus{display:none !important}
+</style>
+<style>#authStatus,#tokenFallback{display:none!important}</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <a class="back" href="/" aria-label="Back">← Back</a>
+      <h1 style="margin:0">Subscription</h1>
+    </div>
+
+    <div class="card">
+      <div class="row">
+        <div>
+          <label>Category *</label>
+          <select id="category"></select>
+        </div>
+        <div>
+          <label>Subcategory *</label>
+          <select id="subcategory" disabled></select>
+        </div>
+        <div>
+          <label>City (optional)</label>
+          <input id="city" type="text" placeholder="e.g. Rohtak" />
+        </div>
+      </div>
+      <div style="margin-top:12px;" class="inline">
+        <button id="showBtn" disabled>Show packages</button>
+        <button id="resetBtn" class="btn-outline">Reset</button>
+      </div>
+      <div id="status" class="muted" style="margin-top:10px;"></div>
+    </div>
+
+    <div class="card">
+      <div class="section-title">Ad Listing Plans</div>
+      <div id="ads"></div>
+      <div class="section-title" style="margin-top:18px;">Featured Ad Plans</div>
+      <div id="items"></div>
+    </div>
+
+    <div id="debug" class="muted"></div>
+  </div>
+
+  <!-- overlay loader + toast -->
+  <div class="loader" id="loader"><div class="spinner"></div></div>
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const apiBase = "https://admin.posttrr.com/api/";
+    let authToken = null;
+    const $ = (id) => document.getElementById(id);
+
+    // ---- helpers ----
+    const qs = new URLSearchParams(location.search);
+    function toast(msg) {
+      const t = $("toast"); t.textContent = msg; t.style.display = "block";
+      setTimeout(()=> t.style.display="none", 2500);
+    }
+    function showLoader(on) { $("loader").style.display = on ? "flex" : "none"; }
+    function log(msg) { const el = $("debug"); el.textContent = (el.textContent + "\n" + msg).trim(); }
+
+    // ---- token detection ----
+    function tryAutoToken() {
+      const keys = ["token","accessToken","authToken","userToken","dalone_token","user_token"];
+      for (const k of keys) {
+        const v = localStorage.getItem(k);
+        if (v && v.split(".").length === 3) return v;
+      }
+      for (let i=0;i<localStorage.length;i++) {
+        const k = localStorage.key(i);
+        const v = localStorage.getItem(k);
+        if (v && v.split(".").length === 3 && v.length > 100) return v;
+      }
+      const cookie = document.cookie || "";
+      const m = cookie.match(/(?:token|access|auth)[^=]*=([^;]+)/i);
+      if (m && m[1] && m[1].split(".").length === 3) return decodeURIComponent(m[1]);
+      return null;
+    }
+    function setAuthUI() {
+      if (authToken) { $("authMsg").textContent = "Token detected"; $("authMsg").className = "ok"; $("tokenFallback").style.display = "none"; }
+      else { $("authMsg").textContent = "No token found — paste manually below"; $("authMsg").className = "err"; $("tokenFallback").style.display = "block"; }
+    }
+    function authHeaders() { const h = { "Accept": "application/json" }; if (authToken) h["Authorization"] = "Bearer " + authToken; return h; }
+
+    // ---- API helpers (no cookies -> cleaner CORS) ----
+    async function apiGet(path, params) {
+      const url = new URL(apiBase + path);
+      if (params) Object.entries(params).forEach(([k,v])=> url.searchParams.set(k, v));
+      const res = await fetch(url, { headers: authHeaders() });
+      if (!res.ok) throw new Error("GET " + path + " " + res.status);
+      return res.json();
+    }
+    async function apiPostForm(path, fields) {
+      const fd = new FormData();
+      Object.entries(fields).forEach(([k,v])=> fd.append(k, v));
+      const res = await fetch(apiBase + path, { method: "POST", headers: authHeaders(), body: fd });
+      if (!res.ok) throw new Error("POST " + path + " " + res.status);
+      return res.json();
+    }
+
+    // ---- Flow: Category -> Subcategory -> City -> Packages ----
+    async function loadCategories() {
+      $("status").textContent = "Loading categories…";
+      const data = await apiGet("get-categories", { page: "1" });
+      const list = (data?.data?.data) || (data?.data) || [];
+      const sel = $("category");
+      sel.innerHTML = '<option value="">Select…</option>';
+      for (const c of list) sel.innerHTML += `<option value="${c.id}">${c.name || c.title || ("Category "+c.id)}</option>`;
+      $("status").textContent = "";
+
+      // Deep-link support: ?cat= & sub=
+      const cat = qs.get("cat"); if (cat) { sel.value = cat; await loadSubcategories(cat); }
+      const sub = qs.get("sub"); if (sub) { $("subcategory").value = sub; $("showBtn").disabled = false; }
+      const city = qs.get("city"); if (city) $("city").value = city;
+      if (qs.get("autofetch")==="1" && sel.value && $("subcategory").value) showPackages();
+    }
+
+    async function loadSubcategories(parentId) {
+      $("subcategory").disabled = true;
+      $("subcategory").innerHTML = '<option value="">Loading…</option>';
+      const data = await apiGet("get-categories", { page: "1", category_id: String(parentId) });
+      const list = (data?.data?.data) || (data?.data) || [];
+      const sel = $("subcategory");
+      sel.innerHTML = '<option value="">Select…</option>';
+      for (const c of list) sel.innerHTML += `<option value="${c.id}">${c.name || c.title || ("Subcategory "+c.id)}</option>`;
+      sel.disabled = false;
+    }
+
+    async function showPackages() {
+      const catId = $("category").value;
+      const subId = $("subcategory").value;
+      const city  = $("city").value.trim();
+      if (!catId || !subId) return;
+
+      $("status").textContent = "Fetching packages…"; showLoader(true);
+
+      const common = { category_id: catId, subcategory_id: subId, limit: "200" };
+      const adParams   = Object.assign({ type: "advertisement" }, common, city?{ city }:{});
+      const itemParams = Object.assign({ type: "item_listing" }, common, city?{ city }:{});
+      try {
+        const [ads, items] = await Promise.all([ apiGet("get-package", adParams), apiGet("get-package", itemParams) ]);
+        function toList(resp) {
+          const maybe = resp?.data || resp?.items || resp?.packages || resp;
+          if (Array.isArray(maybe)) return maybe;
+          if (maybe && Array.isArray(maybe.data)) return maybe.data;
+          return [];
+        }
+        renderPackages("ads", toList(ads));
+        renderPackages("items", toList(items));
+        $("status").textContent = "Packages loaded.";
+      } catch(e) {
+        $("status").textContent = "Failed to load packages.";
+        toast("Packages fetch failed");
+      } finally {
+        showLoader(false);
+      }
+    }
+
+    function renderPackages(containerId, arr) {
+      const el = $(containerId); el.innerHTML = "";
+      if (!arr.length) { el.innerHTML = '<div class="muted">No packages.</div>'; return; }
+      for (const p of arr) {
+        const name = p.name || p.title || ("Package "+p.id);
+        const amount = p.final_price ?? p.price ?? 0;
+        const duration = p.duration ? (p.duration + " days") : "";
+        const badge = p.type ? `<span class="badge">${p.type}</span>` : "";
+        const active = (p.is_active || p.active || false) ? '<span class="ok">Active</span>' : "";
+        const btn = `<button data-id="${p.id}" class="pay">Choose Plan</button>`;
+        el.innerHTML += `
+          <div class="pkg">
+            <div class="meta">
+              <div><b>${name}</b></div>
+              <div class="muted">₹${amount} ${duration ? " • " + duration : ""}</div>
+              <div class="inline">${badge} ${active}</div>
+            </div>
+            ${btn}
+          </div>`;
+      }
+      el.querySelectorAll("button.pay").forEach(btn=> btn.addEventListener("click", ()=> payWithRazorpay(btn.dataset.id)));
+    }
+
+    async function payWithRazorpay(packageId) {
+      try {
+        showLoader(true);
+        const settings = await apiGet("get-payment-settings");
+        const rz = settings?.data?.Razorpay || settings?.Razorpay || {};
+        const apiKey = rz.api_key || rz.key || "";
+        if (!apiKey) { showLoader(false); alert("Razorpay key missing"); return; }
+
+        const intentRes = await apiPostForm("payment-intent", {
+          package_id: String(packageId),
+          payment_method: "Razorpay",
+          platform_type: "web"
+        });
+        const orderId = intentRes?.data?.payment_intent?.id || intentRes?.data?.id || null;
+        if (!orderId) { showLoader(false); alert("Could not create order"); return; }
+
+        showLoader(false);
+        const options = {
+          key: apiKey,
+          order_id: orderId,
+          name: "Posttrr",
+          description: "Package Purchase",
+          theme: { color: "#e11d48" },
+          handler: async function (response) {
+            try {
+              showLoader(true);
+              await apiPostForm("razorpay/verify", {
+                razorpay_order_id: response.razorpay_order_id,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_signature: response.razorpay_signature
+              });
+              showLoader(false);
+              toast("Payment successful — package activated!");
+              await showPackages();
+            } catch (e) {
+              showLoader(false);
+              alert("Verification failed: " + e);
+            }
+          }
+        };
+        const rzp = new Razorpay(options);
+        rzp.open();
+      } catch (e) {
+        showLoader(false);
+        alert("Payment init failed: " + e);
+      }
+    }
+
+    // ---- UI wiring ----
+    $("category").addEventListener("change", async (e)=>{
+      const id = e.target.value;
+      $("subcategory").innerHTML = "";
+      $("subcategory").disabled = true;
+      $("showBtn").disabled = !(id);
+      if (id) await loadSubcategories(id);
+    });
+    $("subcategory").addEventListener("change", ()=>{
+      $("showBtn").disabled = !($("category").value && $("subcategory").value);
+    });
+    $("showBtn").addEventListener("click", showPackages);
+    $("resetBtn").addEventListener("click", ()=>{
+      $("category").value = "";
+      $("subcategory").innerHTML = "";
+      $("subcategory").disabled = true;
+      $("city").value = "";
+      $("ads").innerHTML = "";
+      $("items").innerHTML = "";
+      $("showBtn").disabled = true;
+      $("status").textContent = "";
+    });
+    $("saveTokenBtn").addEventListener("click", ()=>{
+      const v = $("manualToken").value.trim();
+      if (v && v.split(".").length === 3) { authToken = v; setAuthUI(); toast("Token set"); }
+      else { alert("Invalid JWT"); }
+    });
+    $("clearTokenBtn").addEventListener("click", ()=>{ authToken = null; setAuthUI(); toast("Token cleared"); });
+
+    // ---- boot ----
+    (async function init(){
+      authToken = tryAutoToken();
+      setAuthUI();
+      try { await loadCategories(); }
+      catch (e) { $("status").textContent = "Failed to load categories. Check CORS/auth."; }
+    })();
+  </script>
+  <script src="/flex-token.js"></script>
+  <script>(function(){try{var n=document.getElementById("authStatus"); if(n) n.remove();}catch(e){}})();</script>
+</body>
+</html>

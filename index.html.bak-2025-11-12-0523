@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <base href="/" />
+
+  <meta charset="UTF-8" />
+  <meta http-equiv="X-UA-Compatible" content="IE=Edge" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <title>POSTTRR</title>
+  <meta name="description" content="POSTTRR — Buy & Sell Faster." />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+  <meta name="apple-mobile-web-app-title" content="POSTTRR" />
+
+  <link rel="icon" type="image/png" href="favicon.png" />
+  <link rel="apple-touch-icon" href="icons/Icon-192.png" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="styles.css" />
+
+  <!-- Lottie Player (for loader) -->
+  <script type="module" src="https://unpkg.com/@dotlottie/player-component@2.7.12/dist/dotlottie-player.mjs"></script>
+</head>
+<body>
+  <!-- ===== Loader (removed after load) ===== -->
+  <div id="loader" style="
+    position: fixed; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: #fff; z-index: 9999;">
+    <dotlottie-player
+      src="https://lottie.host/00c8b685-8b66-43cb-a08c-f46a3ca3a9a8/RtDHfI7CHH.lottie"
+      background="transparent" speed="1" style="width: 250px; height: 250px;" loop autoplay>
+    </dotlottie-player>
+  </div>
+  <script>
+    window.addEventListener('load', function () {
+      const el = document.getElementById('loader');
+      if (el) el.remove();
+    });
+  </script>
+
+  <!-- ===== Subscription Guard (single source of truth) =====
+       Redirect any in-app route or click related to subscription
+       to the standalone /subscription page. -->
+  <script>
+  (function () {
+    function needsRedirect(p) {
+      return (
+        /^\/(?:profile|my-profile|user|account|dashboard)\/subscription(?:-plan)?\/?$/i.test(p) ||
+        /^\/subscription-plan\/?$/i.test(p) ||
+        /^\/subscriptiopn\/?$/i.test(p)     // common typo
+      );
+    }
+
+    function go() {
+      try {
+        var p = location.pathname || "/";
+        if (p !== "/subscription" && needsRedirect(p)) {
+          location.replace("/subscription");
+          return true;
+        }
+      } catch (_) {}
+      return false;
+    }
+
+    // Run now
+    go();
+
+    // Watch SPA route changes
+    var _ps = history.pushState, _rs = history.replaceState;
+    history.pushState = function () { _ps.apply(this, arguments); setTimeout(go, 0); };
+    history.replaceState = function () { _rs.apply(this, arguments); setTimeout(go, 0); };
+    window.addEventListener("popstate", function(){ setTimeout(go, 0); }, true);
+
+    // Intercept visible clicks that look like “Subscription”
+    document.addEventListener("click", function (e) {
+      var el = e.target && e.target.closest("a,button,div,span,li");
+      if (!el) return;
+      var t = (el.textContent || "").trim();
+      if (/^subscription( plan)?$/i.test(t)) {
+        try { e.preventDefault(); e.stopPropagation(); } catch(_) {}
+        location.assign("/subscription");
+      }
+    }, true);
+
+    // As Flutter rebuilds the DOM, keep checking
+    new MutationObserver(go).observe(document.documentElement, { childList: true, subtree: true });
+  })();
+  </script>
+
+
+<script src="/sub-guard-all.js?v=4"></script>
+  <script src="flutter.js" defer></script>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

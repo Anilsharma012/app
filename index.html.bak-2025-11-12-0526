@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <base href="/" />
+
+  <meta charset="UTF-8" />
+  <meta http-equiv="X-UA-Compatible" content="IE=Edge" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <title>POSTTRR</title>
+  <meta name="description" content="POSTTRR — Buy & Sell Faster." />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+  <meta name="apple-mobile-web-app-title" content="POSTTRR" />
+
+  <link rel="icon" type="image/png" href="favicon.png" />
+  <link rel="apple-touch-icon" href="icons/Icon-192.png" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="styles.css" />
+
+  <!-- Lottie Player (for loader) -->
+  <script type="module" src="https://unpkg.com/@dotlottie/player-component@2.7.12/dist/dotlottie-player.mjs"></script>
+</head>
+<body>
+  <!-- ===== Loader (removed after load) ===== -->
+  <div id="loader" style="
+    position: fixed; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: #fff; z-index: 9999;">
+    <dotlottie-player
+      src="https://lottie.host/00c8b685-8b66-43cb-a08c-f46a3ca3a9a8/RtDHfI7CHH.lottie"
+      background="transparent" speed="1" style="width: 250px; height: 250px;" loop autoplay>
+    </dotlottie-player>
+  </div>
+  <script>
+    window.addEventListener('load', function () {
+      const el = document.getElementById('loader');
+      if (el) el.remove();
+    });
+  </script>
+

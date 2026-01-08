@@ -1,0 +1,27 @@
+(function () {
+  function onReady(fn) {
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", fn);
+    } else {
+      fn();
+    }
+  }
+
+  onReady(function () {
+    try {
+      // Safe helper: attach listener only if element exists
+      function safeOn(sel, evt, handler) {
+        var el = document.querySelector(sel);
+        if (el) el.addEventListener(evt, handler);
+      }
+
+      // NOTE:
+      // Yahan tumhare purane selectors/listerners honge.
+      // Abhi hum sirf crash rok rahe hain.
+      // Agar tum selectors bata doge, main exact listeners add kar dunga.
+
+    } catch (e) {
+      console.log("[redirect-shim] error:", e && (e.stack || e));
+    }
+  });
+})();

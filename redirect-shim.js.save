@@ -1,0 +1,37 @@
+function(){
+  var TARGET='/subscription';
+  function go(){ if(location.pathname!==TARGET) location.href=TARGET; }
+
+  function hit(){
+    var p = location.pathname || '/';
+    var h = location.hash || '';
+    if (p === TARGET) return false;
+
+    // Hash-router & legacy paths
+    if (/#\/(?:subscription|subscription-plan|profile\/subscription|my-profile\/subscription|user\/subscription)/i.test(h)) return true;
+    if (/^\/(?:subscription-plan|profile\/subscription|my-profile\/subscription|user\/subscription)\/?$/i.test(p)) return true;
+
+    // Content heuristics (SPA screen)
+    var t = document.title || '';
+    if (/subscription plan/i.test(t)) return true;
+    var txt = '';
+    try { txt = (document.body && document.body.innerText) || ''; } catch(e){}
+    if (/subscription plan/i.test(txt) || /no data found/i.test(txt)) return true;
+
+    return false;
+  }
+
+  function check(){ if(hit()) go(); }
+
+  // initial + all hooks
+  check();
+  window.addEventListener('hashchange', check, true);
+  window.addEventListener('popstate', function(){ setTimeout(check,0); }, true);
+  ['click','pointerup','keyup'].forEach(function(ev){
+    window.addEventListener(ev, function(){ setTimeout(check,0); }, true);
+  });
+  var mo = new MutationObserver(function(){ check(); });
+  mo.observe(document.documentElement, {childList:true, subtree:true});
+  setInterval(check, 1000);
+})();
+

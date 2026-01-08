@@ -1,0 +1,120 @@
+(function () {
+  // Final target page
+  var TARGET = "/subscription";
+
+  function go() {
+    if (location.pathname !== TARGET) {
+      location.replace(TARGET);
+    }
+  }
+
+  function hit() {
+    var p = (location.pathname || "/").toLowerCase();
+    var h = (location.hash || "").toLowerCase();
+
+    // already on target
+    if (p === TARGET || p === TARGET + "/") return false;
+
+    // -----------------------------
+    // 1) Path-based matches (most important)
+    // -----------------------------
+    // Catch common wrong routes coming from Profile button / internal navigation
+    if (
+      /^\/(subscription|subscription\/|subscription-plan|subscriptionplan)\b/.test(p) ||
+      /^\/profile\/subscription\b/.test(p) ||
+      /^\/my-profile\/subscription\b/.test(p) ||
+      /^\/user\/subscription\b/.test(p) ||
+      p.indexOf("subscriptionplan") !== -1 ||
+      p.indexOf("subscription-plan") !== -1
+    ) {
+      return true;
+    }
+
+    // -----------------------------
+    // 2) Hash-router matches (if app uses #/ routes anywhere)
+    // -----------------------------
+    if (
+      /#\/(subscription|subscription\/|subscription-plan|subscriptionplan)\b/.test(h) ||
+      /#\/profile\/subscription\b/.test(h) ||
+      /#\/my-profile\/subscription\b/.test(h) ||
+      /#\/user\/subscription\b/.test(h)
+    ) {
+      return true;
+    }
+
+    // -----------------------------
+    // 3) Content heuristics (SPA screen)
+    // -----------------------------
+    // Sometimes route remains same but content shows "No Data Found" or "Subscription Plan"
+    var t = "";
+    try {
+      t = (document.title || "").toLowerCase();
+    } catch (e) {}
+
+    if (t.includes("subscription") || t.includes("plan")) return true;
+
+    var txt = "";
+    try {
+      txt =
+        (document.body && (document.body.innerText || document.body.textContent)) ||
+        "";
+      txt = txt.toLowerCase();
+    } catch (e2) {}
+
+    if (
+      txt.includes("no data found") ||
+      txt.includes("subscription plan") ||
+      txt.includes("subscription") // broad fallback (safe because we redirect only when not already on /subscription)
+    ) {
+      return true;
+    }
+
+    return false;
+  }
+
+  function check() {
+    if (hit()) go();
+  }
+
+  // -----------------------------
+  // initial + all hooks
+  // -----------------------------
+  check();
+
+  // route changes
+  window.addEventListener("hashchange", check, true);
+  window.addEventListener(
+    "popstate",
+    function () {
+      setTimeout(check, 0);
+    },
+    true
+  );
+
+  // History API hooks (SPA)
+  try {
+    var _pushState = history.pushState;
+    history.pushState = function () {
+      _pushState.apply(history, arguments);
+      setTimeout(check, 0);
+    };
+
+    var _replaceState = history.replaceState;
+    history.replaceState = function () {
+      _replaceState.apply(history, arguments);
+      setTimeout(check, 0);
+    };
+  } catch (e3) {}
+
+  // DOM changes (Flutter web sometimes updates view without changing URL immediately)
+  try {
+    var mo = new MutationObserver(function () {
+      check();
+    });
+    mo.observe(document.documentElement, { childList: true, subtree: true });
+  } catch (e4) {}
+
+  // periodic safety check
+  setInterval(check, 1000);
+})();
+
